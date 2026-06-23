@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crystal Clicker Deluxe</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+font-family:Arial,sans-serif;
+background:linear-gradient(135deg,#0f172a,#1e293b,#312e81);
+color:#fff;text-align:center;min-height:100vh;padding:20px}
+h1{margin-bottom:15px}
+.counter{font-size:3rem;font-weight:bold;margin:15px 0}
+#crystal{font-size:120px;cursor:pointer;user-select:none;transition:.15s}
+#crystal:hover{transform:scale(1.05)}
+#crystal:active{transform:scale(.9)}
+.stats{display:flex;gap:15px;justify-content:center;flex-wrap:wrap;margin:20px 0}
+.card{background:rgba(255,255,255,.08);padding:12px 18px;border-radius:16px}
+button{
+background:#38bdf8;border:none;color:#fff;padding:12px 18px;
+border-radius:12px;cursor:pointer;font-weight:bold}
+button:hover{filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:not-allowed;filter:none}
+#restartBtn{background:#a855f7}
+#shopBtn{position:fixed;right:20px;bottom:20px;font-size:20px}
+#shopModal{
+display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);
+justify-content:center;align-items:center;padding:18px}
+.shopWindow{
+width:90%;max-width:900px;max-height:85vh;overflow:auto;
+background:#111827;padding:20px;border-radius:20px}
+.shopHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.tabBtn{background:rgba(255,255,255,.12);padding:10px 14px}
+.tabBtn.active{background:#38bdf8}
+.upgrade{
+background:rgba(255,255,255,.08);padding:15px;border-radius:15px;
+margin-top:12px;text-align:left;display:grid;gap:6px}
+.upgrade button{justify-self:start}
+.hint{font-size:.9rem;color:#cbd5e1;text-align:left}
+.floating{
+position:fixed;pointer-events:none;font-weight:bold;
+animation:floatUp 1s forwards}
+@keyframes floatUp{
+from{opacity:1;transform:translateY(0)}
+to{opacity:0;transform:translateY(-80px)}
+}
+#achievement{
+position:fixed;top:20px;left:50%;transform:translateX(-50%);
+background:#16a34a;padding:12px 18px;border-radius:12px;
+display:none;z-index:3}
+</style>
+</head>
+<body>
+
+<div id="achievement"></div>
+
+<h1>💎 Crystal Clicker Deluxe</h1>
+
+<div class="counter"><span id="crystals">0</span> 💎</div>
+
+<div id="crystal" aria-label="Kristall anklicken" role="button" tabindex="0">💎</div>
+
+<div class="stats">
+<div class="card">👆 <span id="perClick">1</span> / Klick</div>
+<div class="card">⚡ <span id="perSecond">0</span> / Sek</div>
+<div class="card">🪙 <span id="tokens">0</span> Tokens</div>
+<div class="card">🔁 Restart-Ziel: <span id="restartNeed">1.000</span> 💎</div>
+</div>
+
+<div class="stats">
+<button id="restartBtn" type="button">🔁 Restart ab 1.000 💎</button>
+<button id="saveBtn" type="button">💾 Speichern</button>
+<button id="resetBtn" type="button">🗑 Alles zurücksetzen</button>
+</div>
+
+<button id="shopBtn" type="button">🛒 Shop</button>
+
+<div id="shopModal">
+<div class="shopWindow">
+<div class="shopHeader">
+<h2>🛒 Shop</h2>
+<button id="closeShopBtn" type="button">✖</button>
+</div>
+<div class="tabs">
+<button class="tabBtn active" id="clickShopTab" type="button">👆 Clickshop</button>
+<button class="tabBtn" id="autoShopTab" type="button">⚡ Autoclickershop</button>
+<button class="tabBtn" id="tokenShopTab" type="button">🪙 Tokenshop</button>
+</div>
+<p class="hint" id="shopHint"></p>
+<div id="shop"></div>
+</div>
+</div>
+
+<script>
+const crystalsEl=document.getElementById("crystals");
+const perClickEl=document.getElementById("perClick");
+const perSecondEl=document.getElementById("perSecond");
+const tokensEl=document.getElementById("tokens");
+const restartNeedEl=document.getElementById("restartNeed");
+const crystalEl=document.getElementById("crystal");
+const shopBtn=document.getElementById("shopBtn");
+const closeShopBtn=document.getElementById("closeShopBtn");
+const shopModal=document.getElementById("shopModal");
+const shopEl=document.getElementById("shop");
+const shopHintEl=document.getElementById("shopHint");
+const achievementEl=document.getElementById("achievement");
+const restartBtn=document.getElementById("restartBtn");
+const saveBtn=document.getElementById("saveBtn");
+const resetBtn=document.getElementById("resetBtn");
+const clickShopTab=document.getElementById("clickShopTab");
+const autoShopTab=document.getElementById("autoShopTab");
+const tokenShopTab=document.getElementById("tokenShopTab");
+
+const firstRestartRequirement=1000;
+let crystals=0;
+let crystalsPerClick=1;
+let crystalsPerSecond=0;
+let tokens=0;
+let restartCount=0;
+let activeShop="click";
+
+const baseClickUpgrades=[
+["🔨 Spitzhacke",10,1],
+["⛏️ Eisen Spitzhacke",50,3],
+["💎 Diamant Spitzhacke",250,10],
+["⚡ Laserbohrer",1000,50],
+["🚀 Quantenbohrer",5000,250],
+["👑 Kristallhammer",25000,1000]
+];
+
+const baseAutoUpgrades=[
+["🤖 Roboter",100,1],
+["🤖 Elite Roboter",1000,10],
+["🧙 Magier",2500,25],
+["🏭 Fabrik",5000,50],
+["🌋 Mine",100000,1000],
+["🌍 Planet",1000000,10000],
+["🌌 Galaxie",100000000,1000000]
+];
+
+const baseTokenUpgrades=[
+["👆 Starthand",1,"startClick",1,"Du startest nach jedem Restart mit +1 Klick."],
+["⚡ Startbot",2,"startCps",1,"Du startest nach jedem Restart mit +1 Kristall pro Sekunde."],
+["🪙 Token-Magnet",3,"tokenGain",1,"Jeder Restart gibt +1 extra Token."],
+["💸 Shop-Rabatt",4,"discount",5,"Kristall-Upgrades werden dauerhaft 5% günstiger."],
+["💰 Kristall-Starter",2,"startCrystals",100,"Du startest nach jedem Restart mit +100 Kristallen."]
+];
+
+let clickUpgrades=createCrystalUpgrades(baseClickUpgrades,"click");
+let autoUpgrades=createCrystalUpgrades(baseAutoUpgrades,"cps");
+let tokenUpgrades=createTokenUpgrades();
+const achievements=[100,1000,10000,100000,1000000];
+
+function createCrystalUpgrades(list,type){
+return list.map(x=>({
+name:x[0],cost:x[1],baseCost:x[1],amount:x[2],type,owned:0
+}));
+}
+
+function createTokenUpgrades(){
+return baseTokenUpgrades.map(x=>({
+name:x[0],cost:x[1],baseCost:x[1],kind:x[2],amount:x[3],description:x[4],owned:0
+}));
+}
+
+function formatNumber(number){
+return Math.floor(number).toLocaleString("de-DE");
+}
+
+function getTokenUpgradeAmount(kind){
+return tokenUpgrades
+.filter(upgrade=>upgrade.kind===kind)
+.reduce((sum,upgrade)=>sum+(upgrade.owned*upgrade.amount),0);
+}
+
+function getDiscountMultiplier(){
+return Math.max(0.5,1-(getTokenUpgradeAmount("discount")/100));
+}
+
+function getRestartRequirement(){
+return Math.floor(firstRestartRequirement*Math.pow(2.5,restartCount));
+}
+
+function getRestartTokens(){
+const requirement=getRestartRequirement();
+if(crystals<requirement) return 0;
+return Math.max(1,Math.floor(Math.sqrt(crystals/requirement)))+getTokenUpgradeAmount("tokenGain");
+}
+
+function getStartClick(){
+return 1+getTokenUpgradeAmount("startClick");
+}
+
+function getStartCps(){
+return getTokenUpgradeAmount("startCps");
+}
+
+function getStartCrystals(){
+return getTokenUpgradeAmount("startCrystals");
+}
+
+function getCrystalUpgradeCost(upgrade){
+return Math.max(1,Math.floor(upgrade.cost*getDiscountMultiplier()));
+}
+
+function updateUI(){
+crystals=Math.floor(crystals);
+crystalsEl.textContent=formatNumber(crystals);
+perClickEl.textContent=formatNumber(crystalsPerClick);
+perSecondEl.textContent=formatNumber(crystalsPerSecond);
+tokensEl.textContent=formatNumber(tokens);
+restartNeedEl.textContent=formatNumber(getRestartRequirement());
+
+const nextTokens=getRestartTokens();
+restartBtn.disabled=nextTokens===0;
+restartBtn.textContent=nextTokens>0
+?"🔁 Restart für "+formatNumber(nextTokens)+" Token"
+:"🔁 Restart ab "+formatNumber(getRestartRequirement())+" 💎";
+
+renderShop();
+checkAchievements();
+}
+
+function setActiveShop(shopName){
+activeShop=shopName;
+clickShopTab.classList.toggle("active",activeShop==="click");
+autoShopTab.classList.toggle("active",activeShop==="auto");
+tokenShopTab.classList.toggle("active",activeShop==="token");
+renderShop();
+}
+
+function renderShop(){
+shopEl.innerHTML="";
+
+if(activeShop==="click"){
+shopHintEl.textContent="Clickshop: Diese Upgrades erhöhen deine Kristalle pro Klick.";
+renderCrystalShop(clickUpgrades);
+return;
+}
+
+if(activeShop==="auto"){
+shopHintEl.textContent="Autoclickershop: Diese Upgrades sammeln automatisch Kristalle pro Sekunde.";
+renderCrystalShop(autoUpgrades);
+return;
+}
+
+shopHintEl.textContent="Tokenshop: Diese Upgrades kosten Tokens und bleiben auch nach einem Restart.";
+renderTokenShop();
+}
+
+function renderCrystalShop(list){
+list.forEach((u,i)=>{
+const cost=getCrystalUpgradeCost(u);
+const item=document.createElement("div");
+item.className="upgrade";
+
+const title=document.createElement("h3");
+title.textContent=u.name;
+
+const owned=document.createElement("p");
+owned.textContent="Besitzt: "+u.owned;
+
+const bonus=document.createElement("p");
+bonus.textContent=u.type==="click"
+? "+"+formatNumber(u.amount)+" pro Klick"
+: "+"+formatNumber(u.amount)+" pro Sekunde";
+
+const button=document.createElement("button");
+button.type="button";
+button.textContent="Kaufen ("+formatNumber(cost)+" 💎)";
+button.disabled=crystals<cost;
+button.addEventListener("click",()=>buyCrystalUpgrade(activeShop,i));
+
+item.append(title,owned,bonus,button);
+shopEl.appendChild(item);
+});
+}
+
+function renderTokenShop(){
+tokenUpgrades.forEach((u,i)=>{
+const item=document.createElement("div");
+item.className="upgrade";
+
+const title=document.createElement("h3");
+title.textContent=u.name;
+
+const owned=document.createElement("p");
+owned.textContent="Besitzt: "+u.owned;
+
+const description=document.createElement("p");
+description.textContent=u.description;
+
+const button=document.createElement("button");
+button.type="button";
+button.textContent="Kaufen ("+formatNumber(u.cost)+" 🪙)";
+button.disabled=tokens<u.cost;
+button.addEventListener("click",()=>buyTokenUpgrade(i));
+
+item.append(title,owned,description,button);
+shopEl.appendChild(item);
+});
+}
+
+function buyCrystalUpgrade(shopName,i){
+const list=shopName==="auto"?autoUpgrades:clickUpgrades;
+const u=list[i];
+const cost=getCrystalUpgradeCost(u);
+if(crystals<cost) return;
+
+crystals-=cost;
+if(u.type==="click"){
+crystalsPerClick+=u.amount;
+}else{
+crystalsPerSecond+=u.amount;
+}
+u.owned++;
+u.cost=Math.floor(u.cost*1.35);
+
+updateUI();
+saveGame();
+}
+
+function buyTokenUpgrade(i){
+const u=tokenUpgrades[i];
+if(tokens<u.cost) return;
+
+tokens-=u.cost;
+u.owned++;
+u.cost=Math.ceil(u.cost*1.8);
+
+crystalsPerClick=Math.max(crystalsPerClick,getStartClick());
+crystalsPerSecond=Math.max(crystalsPerSecond,getStartCps());
+
+updateUI();
+saveGame();
+}
+
+function createFloatingText(amount){
+const d=document.createElement("div");
+d.className="floating";
+d.textContent="+"+formatNumber(amount)+"💎";
+d.style.left=(window.innerWidth/2+(Math.random()*120-60))+"px";
+d.style.top=(window.innerHeight/2)+"px";
+document.body.appendChild(d);
+setTimeout(()=>d.remove(),1000);
+}
+
+function clickCrystal(){
+let gain=crystalsPerClick;
+if(Math.random()<0.05){
+gain*=10;
+}
+crystals+=gain;
+createFloatingText(gain);
+updateUI();
+}
+
+function saveGame(){
+localStorage.setItem("crystalDeluxe",JSON.stringify({
+crystals,crystalsPerClick,crystalsPerSecond,tokens,restartCount,
+clickUpgrades,autoUpgrades,tokenUpgrades
+}));
+}
+
+function loadGame(){
+const s=localStorage.getItem("crystalDeluxe");
+if(!s) return;
+
+try{
+const d=JSON.parse(s);
+crystals=Number(d.crystals)||0;
+crystalsPerClick=Number(d.crystalsPerClick)||1;
+crystalsPerSecond=Number(d.crystalsPerSecond)||0;
+tokens=Number(d.tokens)||0;
+restartCount=Number(d.restartCount)||0;
+
+loadUpgradeList(d.clickUpgrades,clickUpgrades);
+loadUpgradeList(d.autoUpgrades,autoUpgrades);
+loadUpgradeList(d.tokenUpgrades,tokenUpgrades);
+}catch(error){
+localStorage.removeItem("crystalDeluxe");
+}
+}
+
+function loadUpgradeList(saved,current){
+if(!Array.isArray(saved)) return;
+
+saved.forEach((v,i)=>{
+if(current[i]&&v){
+current[i].owned=Number(v.owned)||0;
+current[i].cost=Number(v.cost)||current[i].cost;
+}
+});
+}
+
+function restartGame(){
+const earnedTokens=getRestartTokens();
+const oldRequirement=getRestartRequirement();
+if(earnedTokens===0){
+showAchievement("Du brauchst mindestens "+formatNumber(oldRequirement)+" Kristalle für einen Restart.");
+return;
+}
+
+if(confirm("Restart machen und "+formatNumber(earnedTokens)+" Token bekommen? Die nächste Voraussetzung wird höher.")){
+tokens+=earnedTokens;
+restartCount++;
+crystals=getStartCrystals();
+crystalsPerClick=getStartClick();
+crystalsPerSecond=getStartCps();
+clickUpgrades=createCrystalUpgrades(baseClickUpgrades,"click");
+autoUpgrades=createCrystalUpgrades(baseAutoUpgrades,"cps");
+saveGame();
+updateUI();
+showAchievement("🪙 Restart geschafft: +"+formatNumber(earnedTokens)+" Token!");
+}
+}
+
+function resetGame(){
+if(confirm("Wirklich alles löschen? Auch Tokens und Tokenshop-Upgrades werden entfernt.")){
+localStorage.removeItem("crystalDeluxe");
+achievements.forEach(v=>localStorage.removeItem("ach_"+v));
+location.reload();
+}
+}
+
+function openShop(){
+shopModal.style.display="flex";
+}
+
+function closeShop(){
+shopModal.style.display="none";
+}
+
+function showAchievement(text){
+achievementEl.textContent=text;
+achievementEl.style.display="block";
+setTimeout(()=>achievementEl.style.display="none",3000);
+}
+
+function checkAchievements(){
+achievements.forEach(v=>{
+if(crystals>=v&&!localStorage.getItem("ach_"+v)){
+localStorage.setItem("ach_"+v,"1");
+showAchievement("🏆 Erfolg: "+formatNumber(v)+" Kristalle!");
+}
+});
+}
+
+crystalEl.addEventListener("click",clickCrystal);
+crystalEl.addEventListener("keydown",event=>{
+if(event.key==="Enter"||event.key===" "){
+event.preventDefault();
+clickCrystal();
+}
+});
+
+shopBtn.addEventListener("click",openShop);
+closeShopBtn.addEventListener("click",closeShop);
+clickShopTab.addEventListener("click",()=>setActiveShop("click"));
+autoShopTab.addEventListener("click",()=>setActiveShop("auto"));
+tokenShopTab.addEventListener("click",()=>setActiveShop("token"));
+restartBtn.addEventListener("click",restartGame);
+saveBtn.addEventListener("click",saveGame);
+resetBtn.addEventListener("click",resetGame);
+shopModal.addEventListener("click",event=>{
+if(event.target===shopModal){
+closeShop();
+}
+});
+
+setInterval(()=>{
+crystals+=crystalsPerSecond;
+updateUI();
+},1000);
+
+setInterval(saveGame,10000);
+
+loadGame();
+updateUI();
+</script>
+</body>
+</html>
